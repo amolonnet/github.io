@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#6658e8" />
+  <title>Buddy Chat</title>
+  <style>
+    :root{--bg:#f4f5fc;--panel:#fff;--ink:#20243a;--muted:#858aa0;--accent:#6658e8;--line:#eceef5;--green:#21a675}
+    *{box-sizing:border-box}
+    body{margin:0;padding:16px;background:var(--bg);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
+    .app{width:min(100%,900px);height:min(760px,calc(100vh - 32px));min-height:500px;margin:auto;display:flex;flex-direction:column;overflow:hidden;background:var(--panel);border:1px solid #e9eaf4;border-radius:22px;box-shadow:0 18px 55px #34365b18}
+    header{height:78px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--line)}
+    .brand{display:flex;align-items:center;gap:12px}.logo{width:42px;height:42px;display:grid;place-items:center;border-radius:14px;background:var(--accent);color:white;font-size:21px}
+    h1{margin:0;font-size:17px;letter-spacing:-.3px}.subtitle{margin-top:3px;color:var(--muted);font-size:12px}
+    .status{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px}.dot{width:8px;height:8px;border-radius:50%;background:#bbb}.dot.ok{background:var(--green)}
+    #messages{flex:1;overflow:auto;padding:22px;display:flex;flex-direction:column;gap:14px;background:linear-gradient(#fff,#fdfdff)}
+    .intro{align-self:center;color:#a0a4b5;font-size:11px;letter-spacing:1px;font-weight:700;margin:3px 0 8px}
+    .msg{display:flex;align-items:flex-end;gap:9px;max-width:82%}.msg.mine{align-self:flex-end;flex-direction:row-reverse}
+    .avatar{width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:50%;font-size:11px;font-weight:800;color:#5144c8;background:#e9e6ff}
+    .bubble-wrap{min-width:0}.meta{font-size:11px;color:var(--muted);margin:0 5px 4px}.mine .meta{text-align:right}
+    .bubble{padding:10px 13px;border-radius:16px 16px 16px 5px;background:#f0f1f7;overflow-wrap:anywhere;white-space:pre-wrap}
+    .mine .bubble{background:var(--accent);color:white;border-radius:16px 16px 5px 16px}
+    .time{font-size:10px;color:#a1a5b4;margin:4px 5px 0}.mine .time{text-align:right}
+    .empty{margin:auto;text-align:center;color:var(--muted)}.empty b{display:block;color:var(--ink);font-size:18px;margin-bottom:5px}
+    .notice{padding:10px 16px;background:#fff8e8;color:#8a641e;border-top:1px solid #f3e6c5;font-size:12px;display:none}
+    .notice.show{display:block}
+    form{display:flex;gap:10px;align-items:center;padding:16px 18px 18px;border-top:1px solid var(--line)}
+    input{font:inherit}#message{flex:1;min-width:0;border:1px solid #e6e8f0;background:#f8f9fc;border-radius:14px;padding:13px 15px;outline:none}
+    #message:focus,#nickname:focus{border-color:#aaa3f5;box-shadow:0 0 0 3px #6658e81a}
+    button{font:inherit;cursor:pointer}#send{width:47px;height:47px;border:0;border-radius:14px;background:var(--accent);color:white;font-size:20px}
+    #send:disabled{opacity:.45;cursor:not-allowed}.tools{display:flex;align-items:center;gap:12px}.name-btn{border:1px solid var(--line);background:white;border-radius:10px;padding:8px 10px;color:#555b72;font-size:12px}
+    .setup{margin:auto;width:min(92%,520px);padding:24px;border:1px solid var(--line);border-radius:18px;background:#fff}
+    .setup h2{margin:0 0 8px;font-size:19px}.setup p{margin:0 0 15px;color:var(--muted);font-size:13px}
+    .setup input{width:100%;border:1px solid #e6e8f0;border-radius:12px;padding:12px;margin-bottom:10px}
+    .setup button{width:100%;border:0;border-radius:12px;padding:12px;background:var(--accent);color:#fff;font-weight:700}
+    .setup code{font-size:11px;overflow-wrap:anywhere}
+    @media(max-width:560px){body{padding:0;background:white}.app{height:100dvh;min-height:0;border:0;border-radius:0}header{height:70px;padding:0 14px}#messages{padding:16px 12px}.msg{max-width:92%}form{padding:11px;gap:8px}.status{font-size:0}.status .dot{width:9px;height:9px}.tools{gap:7px}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand"><div class="logo">✦</div><div><h1>Buddy Chat</h1><div class="subtitle">Your friends, all in one place</div></div></div>
+    <div class="tools"><button class="name-btn" id="changeName" type="button">Set nickname</button><div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Connecting…</span></div></div>
+  </header>
+  <div id="notice" class="notice"></div>
+  <section id="messages" aria-live="polite"><div class="empty"><b>Connecting to Buddy Chat…</b>Please wait a moment.</div></section>
+  <form id="chatForm">
+    <input id="message" maxlength="1000" autocomplete="off" placeholder="Write a message…" aria-label="Write a message" disabled />
+    <button id="send" type="submit" aria-label="Send message" disabled>➤</button>
+  </form>
+</div>
+
+<script type="module">
+  /*
+    SETUP: Replace the firebaseConfig values below with your Firebase project's
+    Web App configuration. Then enable Anonymous Authentication and create
+    a Cloud Firestore database. See the setup guide provided with this file.
+  */
+  const firebaseConfig = {
+    apiKey: "AIzaSyDXnfpXr9K1zB4oP875kJyKVhPnXabDRjk",
+  authDomain: "friends-87476.firebaseapp.com",
+  projectId: "friends-87476",
+  storageBucket: "friends-87476.firebasestorage.app",
+  messagingSenderId: "441695276523",
+  appId: "1:441695276523:web:358011ed7f8f2e189a1dae"
+  };
+
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+  import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+  import { getFirestore, collection, addDoc, query, orderBy, limit, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+  const $ = (id) => document.getElementById(id);
+  const messagesEl = $("messages");
+  const input = $("message");
+  const sendButton = $("send");
+  const notice = $("notice");
+  const colors = ["#e9e6ff","#e1f4ed","#ffe9e2","#e2efff","#fff1d9","#f8e4f1"];
+  let db, auth, currentUser, stopMessages;
+
+  function showNotice(text) { notice.textContent = text; notice.classList.add("show"); }
+  function setStatus(text, connected=false) {
+    $("statusText").textContent = text;
+    $("statusDot").classList.toggle("ok", connected);
+  }
+  function nickname() { return (localStorage.getItem("buddyNickname") || "").trim(); }
+  function askNickname() {
+    const old = nickname();
+    const value = prompt("Choose the name your friends will see:", old || "Friend");
+    if (value === null) return old;
+    const clean = value.trim().replace(/\s+/g," ").slice(0,24);
+    if (!clean) { alert("Please enter a nickname."); return askNickname(); }
+    localStorage.setItem("buddyNickname", clean);
+    return clean;
+  }
+  function safeTime(timestamp) {
+    if (!timestamp?.toDate) return "just now";
+    return timestamp.toDate().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});
+  }
+  function render(docs) {
+    messagesEl.replaceChildren();
+    const intro = document.createElement("div");
+    intro.className = "intro";
+    intro.textContent = "FRIENDS GROUP";
+    messagesEl.appendChild(intro);
+    if (!docs.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      const title = document.createElement("b"); title.textContent = "Say hello 👋";
+      const detail = document.createElement("span"); detail.textContent = "Your group conversation starts here.";
+      empty.append(title, detail); messagesEl.appendChild(empty); return;
+    }
+    for (const data of docs) {
+      const row = document.createElement("div");
+      const mine = data.uid === currentUser?.uid;
+      row.className = "msg" + (mine ? " mine" : "");
+      const avatar = document.createElement("div");
+      avatar.className = "avatar";
+      avatar.textContent = (data.name || "F").charAt(0).toUpperCase();
+      avatar.style.background = colors[(data.name || "").length % colors.length];
+      const wrap = document.createElement("div"); wrap.className = "bubble-wrap";
+      const meta = document.createElement("div"); meta.className = "meta";
+      meta.textContent = mine ? "You" : (data.name || "Friend");
+      const bubble = document.createElement("div"); bubble.className = "bubble"; bubble.textContent = data.text || "";
+      const time = document.createElement("div"); time.className = "time"; time.textContent = safeTime(data.createdAt);
+      wrap.append(meta, bubble, time); row.append(avatar, wrap); messagesEl.appendChild(row);
+    }
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  async function start() {
+    if (firebaseConfig.apiKey.startsWith("PASTE_") || firebaseConfig.projectId === "PASTE_PROJECT_ID") {
+      setStatus("Setup needed");
+      messagesEl.innerHTML = "";
+      const panel = document.createElement("div"); panel.className = "setup";
+      const heading = document.createElement("h2"); heading.textContent = "One quick setup step";
+      const copy = document.createElement("p"); copy.textContent = "Add your Firebase web app settings in this file, then publish it. The setup guide explains each step.";
+      const code = document.createElement("code"); code.textContent = "Find: const firebaseConfig = { … }";
+      panel.append(heading, copy, code); messagesEl.appendChild(panel);
+      showNotice("Firebase hasn't been connected yet. Add your project's web configuration to enable group chat.");
+      return;
+    }
+    try {
+      const app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      db = getFirestore(app);
+      setStatus("Signing in…");
+      await signInAnonymously(auth);
+      onAuthStateChanged(auth, user => {
+        currentUser = user;
+        if (!user) return;
+        setStatus("Live chat", true);
+        input.disabled = false; sendButton.disabled = false;
+        if (!nickname()) askNickname();
+        if (stopMessages) stopMessages();
+        const q = query(collection(db, "rooms", "friends", "messages"), orderBy("createdAt", "desc"), limit(100));
+        stopMessages = onSnapshot(q, snapshot => {
+          render(snapshot.docs.map(d => d.data()).reverse());
+          notice.classList.remove("show");
+        }, error => {
+          console.error(error); setStatus("Chat unavailable");
+          showNotice("Couldn't load messages. Check that Firestore is enabled and its security rules are installed.");
+        });
+      });
+    } catch (error) {
+      console.error(error); setStatus("Connection error");
+      showNotice("Firebase connection failed: " + (error.code || error.message) + ". Check your Firebase settings and enable Anonymous sign-in.");
+    }
+  }
+
+  $("chatForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text || !currentUser || !db) return;
+    sendButton.disabled = true;
+    try {
+      await addDoc(collection(db, "rooms", "friends", "messages"), {
+        text, name: nickname() || "Friend", uid: currentUser.uid, createdAt: serverTimestamp()
+      });
+      input.value = ""; input.focus();
+    } catch (error) {
+      console.error(error); showNotice("Message wasn't sent. Please check your internet connection and Firestore rules.");
+    } finally { sendButton.disabled = false; }
+  });
+  $("changeName").addEventListener("click", () => { askNickname(); });
+  start();
+</script>
+</body>
+</html>
